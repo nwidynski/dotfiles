@@ -1,0 +1,3 @@
+[hook "dependencies"]
+	event = post-checkout
+	command = ~/.config/git/hooks/post-checkout.sh
