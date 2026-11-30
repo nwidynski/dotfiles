@@ -39,32 +39,10 @@ __worktree_root() {
 }
 
 ###
-# Clones the dependencies of the worktree that Claude Code started in into a new worktree.
-# APFS clones share disk blocks until one side writes to them, and a failed clone is removed.
-#
-# @since 1.1.0
-# @category Utils
-##
-__worktree_clone_deps() {
-  local src="$CLAUDE_PROJECT_DIR"
-  local dir="$1"
-
-  if [ "$( uname )" != "Darwin" ]; then
-    return
-  fi
-
-  if [ -d "$src/node_modules" ]; then
-    cp -Rc "$src/node_modules" "$dir/node_modules" || rm -rf "$dir/node_modules"
-  fi
-
-  if [ -f "$src/.yarn/install-state.gz" ] && [ -d "$dir/.yarn" ]; then
-    cp -c "$src/.yarn/install-state.gz" "$dir/.yarn/install-state.gz" || true
-  fi
-}
-
-###
 # Creates the worktree that Claude Code asks for and prints its path.
 # Existing folders are reused, and new ones get a mark for the remove hook.
+# New ones also get the dependencies of the worktree Claude Code started in, cloned where the
+# filesystem supports copy-on-write and copied otherwise.
 #
 # @since 1.0.0
 # @category Utils
@@ -85,7 +63,16 @@ __worktree_create() {
 
   git worktree add "$dir" "$name" >&2
   touch "$( git -C "$dir" rev-parse --path-format=absolute --git-path claude-hook-created )"
-  __worktree_clone_deps "$dir" >&2
+
+  if [ -d "$CLAUDE_PROJECT_DIR/node_modules" ] && [ "$( uname )" = "Darwin" ]; then
+    cp -Rc "$CLAUDE_PROJECT_DIR/node_modules" "$dir/node_modules"
+  elif [ -d "$CLAUDE_PROJECT_DIR/node_modules" ]; then
+    cp -R --reflink=auto "$CLAUDE_PROJECT_DIR/node_modules" "$dir/node_modules"
+  fi
+
+  if [ -f "$CLAUDE_PROJECT_DIR/.yarn/install-state.gz" ] && [ -d "$dir/.yarn" ]; then
+    cp "$CLAUDE_PROJECT_DIR/.yarn/install-state.gz" "$dir/.yarn/install-state.gz"
+  fi
 
   echo "$dir"
 }
