@@ -22,42 +22,33 @@
 set -e
 
 ###
-# Clones the dependencies of the worktree that `git worktree add` ran in into the new worktree.
-# git runs this hook as a child of that command, so the folder of the parent process is the source.
-# Other repositories and worktrees without dependencies fall back to the worktree of the default branch.
+# Clones node_modules into a new worktree from the folder of the parent git command,
+# or from the worktree of the default branch when that folder has none.
 #
 # @since 1.1.0
 # @category Utils
 ##
 __post_checkout() {
-  local src
-  local common="$( git rev-parse --path-format=absolute --git-common-dir )"
-  local head="$( git --git-dir "$common" symbolic-ref HEAD )"
-  local fallback="$( git worktree list --porcelain | awk -v head="$head" '/^worktree / { dir = substr($0, 10) } $0 == "branch " head { print dir }' )"
+  local head="$( git -C "$( git rev-parse --git-common-dir )" symbolic-ref HEAD )"
 
-  if [ "$( uname )" = "Darwin" ]; then
-    src="$( lsof -a -p "$PPID" -d cwd -Fn | sed -n 's/^n//p' )"
-  else
-    src="$( readlink "/proc/$PPID/cwd" )"
+  if [ ! -d "$1/node_modules" ]; then
+    set -- "$( git worktree list --porcelain | awk -v head="$head" '
+      $1 == "worktree" { dir = substr($0, 10) }
+      $1 == "branch" && $2 == head { print dir }
+    ' )"
   fi
 
-  if [ "$( git -C "$src" rev-parse --path-format=absolute --git-common-dir 2> /dev/null )" != "$common" ]; then
-    src="$fallback"
-  elif [ ! -d "$src/node_modules" ]; then
-    src="$fallback"
+  if [ -d "$1/node_modules" ] && [ "$( uname )" = "Darwin" ]; then
+    cp -Rc "$1/node_modules" node_modules
+  elif [ -d "$1/node_modules" ]; then
+    cp -R --reflink=auto "$1/node_modules" node_modules
   fi
 
-  if [ -d "$src/node_modules" ] && [ "$( uname )" = "Darwin" ]; then
-    cp -Rc "$src/node_modules" node_modules
-  elif [ -d "$src/node_modules" ]; then
-    cp -R --reflink=auto "$src/node_modules" node_modules
-  fi
-
-  if [ -f "$src/.yarn/install-state.gz" ] && [ -d .yarn ]; then
-    cp "$src/.yarn/install-state.gz" .yarn/install-state.gz
+  if [ -f "$1/.yarn/install-state.gz" ] && [ -d .yarn ]; then
+    cp "$1/.yarn/install-state.gz" .yarn/install-state.gz
   fi
 }
 
-if [[ "$1" =~ ^0+$ ]] && [ ! -e node_modules ]; then
-  __post_checkout
+if [[ "$1" =~ ^0+$ ]] && [ -f .git ] && [ ! -e node_modules ]; then
+  __post_checkout "$( lsof -a -p "$PPID" -d cwd -Fn 2> /dev/null | sed -n 's/^n//p' )"
 fi
