@@ -62,6 +62,16 @@ __worktree_create() {
   git worktree add "$dir" "$name" >&2
   touch "$( git -C "$dir" rev-parse --path-format=absolute --git-path claude-hook-created )"
 
+  if [ -d "$CLAUDE_PROJECT_DIR/node_modules" ] && [ "$( uname )" = "Darwin" ]; then
+    cp -Rc "$CLAUDE_PROJECT_DIR/node_modules" "$dir/node_modules"
+  elif [ -d "$CLAUDE_PROJECT_DIR/node_modules" ]; then
+    cp -R --reflink=auto "$CLAUDE_PROJECT_DIR/node_modules" "$dir/node_modules"
+  fi
+
+  if [ -f "$CLAUDE_PROJECT_DIR/.yarn/install-state.gz" ] && [ -d "$dir/.yarn" ]; then
+    cp "$CLAUDE_PROJECT_DIR/.yarn/install-state.gz" "$dir/.yarn/install-state.gz"
+  fi
+
   echo "$dir"
 }
 
