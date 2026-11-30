@@ -41,8 +41,6 @@ __worktree_root() {
 ###
 # Creates the worktree that Claude Code asks for and prints its path.
 # Existing folders are reused, and new ones get a mark for the remove hook.
-# New ones also get the dependencies of the worktree Claude Code started in, cloned where the
-# filesystem supports copy-on-write and copied otherwise.
 #
 # @since 1.0.0
 # @category Utils
